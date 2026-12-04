@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { publishAll } from "@/lib/post-engine";
 import { MediaType } from "@/lib/compatibility";
 import { auth } from "@/auth";
+import { recordPostSafely } from "@/lib/post-history";
 
 export async function POST(request: NextRequest) {
   const session = await auth();
@@ -23,6 +24,16 @@ export async function POST(request: NextRequest) {
     youtubeTitle: body.youtubeTitle,
     youtubePrivacy: body.youtubePrivacy,
     userId,
+  });
+
+  await recordPostSafely({
+    userId,
+    content: body.content,
+    platforms: body.platforms,
+    mediaType: (body.mediaType as MediaType | undefined) ?? "text",
+    mediaUrl: body.mediaUrl,
+    source: "now",
+    results,
   });
 
   return Response.json({ results }, { status: results.some((r) => r.success) ? 200 : 422 });
