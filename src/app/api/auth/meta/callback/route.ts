@@ -43,29 +43,36 @@ export async function GET(request: NextRequest) {
   );
   const { access_token: longToken } = longRes.ok ? await longRes.json() : { access_token: shortToken };
 
-  const pagesRes = await fetch(`https://graph.facebook.com/v21.0/me/accounts?access_token=${longToken}`);
-  if (!pagesRes.ok) return Response.redirect(`${baseUrl}/accounts?error=meta_pages_failed`);
+  const pagesRes = await fetch(
+    `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100&access_token=${longToken}`
+  );
+  if (!pagesRes.ok) {
+    console.error("[meta-callback] could not list pages", pagesRes.status, await pagesRes.text().catch(() => ""));
+    return Response.redirect(`${baseUrl}/accounts?error=meta_pages_failed`);
+  }
 
   const pagesData = await pagesRes.json();
-  const pages: Array<{ id: string; name: string; access_token: string }> = pagesData.data ?? [];
+  const pages: Array<{
+    id: string;
+    name: string;
+    access_token: string;
+    instagram_business_account?: { id: string; username?: string };
+  }> = pagesData.data ?? [];
   if (pages.length === 0) return Response.redirect(`${baseUrl}/accounts?error=meta_no_pages`);
 
-  const page = pages[0];
+  // Prefer the Page that has an Instagram professional account linked, so both connect together.
+  const page = pages.find((p) => p.instagram_business_account?.id) ?? pages[0];
 
   await setToken("facebook", { pageAccessToken: page.access_token, pageId: page.id, pageName: page.name }, userId);
 
-  const igRes = await fetch(
-    `https://graph.facebook.com/v21.0/${page.id}?fields=instagram_business_account&access_token=${page.access_token}`
-  );
-
-  if (igRes.ok) {
-    const igData = await igRes.json();
-    if (igData.instagram_business_account?.id) {
-      const igId = igData.instagram_business_account.id;
-      const igUserRes = await fetch(`https://graph.facebook.com/v21.0/${igId}?fields=username&access_token=${page.access_token}`);
-      const igUser = igUserRes.ok ? await igUserRes.json() : {};
-      await setToken("instagram", { igUserId: igId, pageId: page.id, pageAccessToken: page.access_token, username: igUser.username ?? igId }, userId);
-    }
+  const ig = page.instagram_business_account;
+  if (ig?.id) {
+    await setToken("instagram", { igUserId: ig.id, pageId: page.id, pageAccessToken: page.access_token, username: ig.username ?? ig.id }, userId);
+  } else {
+    console.warn(
+      `[meta-callback] no Instagram professional account linked to any of ${pages.length} page(s): ` +
+        pages.map((p) => p.name).join(", ")
+    );
   }
 
   return Response.redirect(`${baseUrl}/accounts?success=meta`);
