@@ -633,7 +633,7 @@ export default function Compose() {
                 className={cn(
                   "flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-sm font-medium transition-all",
                   mode === value
-                    ? "bg-white/10 text-white border border-white/15"
+                    ? "bg-violet-500/20 text-violet-200 border border-violet-500/40 shadow-sm shadow-violet-500/20"
                     : "text-white/40 hover:text-white/70 hover:bg-white/5"
                 )}
               >
