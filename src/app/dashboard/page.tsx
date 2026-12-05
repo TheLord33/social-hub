@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { TOTAL_STATS, PLATFORMS, type Platform } from "@/lib/data";
+import { PLATFORMS, type Platform } from "@/lib/data";
 import type { HistoryResponse } from "@/lib/history-types";
+import type { StatsSummary } from "@/lib/summary-types";
 import { StatsCard } from "@/components/stats-card";
 import { HistoryPostCard } from "@/components/history-post-card";
-import { AnalyticsChart } from "@/components/analytics-chart";
+import { AudienceBreakdown } from "@/components/audience-breakdown";
 import { PlatformIcon } from "@/components/platform-icon";
-import { Eye, Users, FileText, TrendingUp, ArrowRight, PenSquare } from "lucide-react";
+import { Eye, Users, FileText, Heart, Globe, ArrowRight, PenSquare } from "lucide-react";
 import Link from "next/link";
 
 type Status = Partial<Record<Platform, { connected: boolean; username?: string }>>;
@@ -14,7 +15,8 @@ type Status = Partial<Record<Platform, { connected: boolean; username?: string }
 export default function Dashboard() {
   const [status, setStatus] = useState<Status | null>(null);
   const [history, setHistory] = useState<HistoryResponse | null>(null);
-  const [failed, setFailed] = useState({ status: false, history: false });
+  const [summary, setSummary] = useState<StatsSummary | null>(null);
+  const [failed, setFailed] = useState({ status: false, history: false, summary: false });
 
   useEffect(() => {
     fetch("/api/status", { cache: "no-store" })
@@ -25,9 +27,18 @@ export default function Dashboard() {
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(setHistory)
       .catch(() => setFailed((f) => ({ ...f, history: true })));
+    fetch("/api/stats/summary", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then(setSummary)
+      .catch(() => setFailed((f) => ({ ...f, summary: true })));
   }, []);
 
   const connected = PLATFORMS.filter((p) => status?.[p.id]?.connected);
+
+  const dash = failed.summary ? "—" : "…";
+  const site = summary?.website;
+  const siteGrowth =
+    site && site.previousVisits ? Math.round(((site.visits - site.previousVisits) / site.previousVisits) * 100) : undefined;
 
   return (
     <div className="px-4 py-6 lg:px-8 lg:py-8 max-w-7xl">
@@ -45,18 +56,27 @@ export default function Dashboard() {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatsCard
-          label="Total Views"
-          value={TOTAL_STATS.totalViews}
-          growth={TOTAL_STATS.viewsGrowth}
-          icon={Eye}
-          iconColor="text-violet-400"
-          iconBg="bg-violet-500/10"
-        />
+        {site ? (
+          <StatsCard
+            label="Website Visits (30 days)"
+            value={site.visits}
+            growth={siteGrowth}
+            icon={Globe}
+            iconColor="text-emerald-400"
+            iconBg="bg-emerald-500/10"
+          />
+        ) : (
+          <StatsCard
+            label="Video Views (latest videos)"
+            value={summary?.totals.youtubeViews ?? (summary ? "—" : dash)}
+            icon={Eye}
+            iconColor="text-violet-400"
+            iconBg="bg-violet-500/10"
+          />
+        )}
         <StatsCard
           label="Total Followers"
-          value={TOTAL_STATS.totalFollowers}
-          growth={TOTAL_STATS.followersGrowth}
+          value={summary ? summary.totals.followers : dash}
           icon={Users}
           iconColor="text-pink-400"
           iconBg="bg-pink-500/10"
@@ -69,20 +89,18 @@ export default function Dashboard() {
           iconBg="bg-cyan-500/10"
         />
         <StatsCard
-          label="Avg Engagement"
-          value={TOTAL_STATS.avgEngagement}
-          growth={TOTAL_STATS.engagementGrowth}
-          icon={TrendingUp}
+          label="Recent Engagement"
+          value={summary ? summary.totals.engagement : dash}
+          icon={Heart}
           iconColor="text-amber-400"
           iconBg="bg-amber-500/10"
-          suffix="%"
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         {/* Chart */}
         <div className="lg:col-span-2">
-          <AnalyticsChart />
+          <AudienceBreakdown summary={summary} failed={failed.summary} />
         </div>
 
         {/* Connected Platforms (live from /api/status) */}
