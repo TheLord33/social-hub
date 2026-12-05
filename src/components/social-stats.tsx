@@ -142,8 +142,13 @@ export function SocialStats({ platform }: { platform: MetaPlatform }) {
 
           <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl p-5">
             <h3 className="text-white font-semibold text-sm mb-4">Latest posts</h3>
+            {data?.notice && (
+              <p className="text-amber-200/70 text-xs bg-amber-500/5 border border-amber-500/15 rounded-lg px-3 py-2 mb-4">
+                {data.notice}
+              </p>
+            )}
             {data && data.recent.length === 0 ? (
-              <p className="text-white/25 text-sm py-6 text-center">No posts on this account yet.</p>
+              !data.notice && <p className="text-white/25 text-sm py-6 text-center">No posts on this account yet.</p>
             ) : (
               <ul className="divide-y divide-white/5">
                 {(data?.recent ?? []).map((p) => (

@@ -10,10 +10,19 @@ const GRAPH = "https://graph.facebook.com/v21.0";
 const RECENT_POSTS = 12;
 
 export class MetaStatsError extends Error {
-  constructor(message: string, readonly code: "not_connected" | "reconnect" | "api") {
+  constructor(
+    message: string,
+    readonly code: "not_connected" | "reconnect" | "api",
+    /** Graph API error code, when Meta returned one. */
+    readonly metaCode?: number
+  ) {
     super(message);
   }
 }
+
+/** Meta's "missing permission/feature" errors (as opposed to a dead token). */
+const isPermissionError = (err: unknown) =>
+  err instanceof MetaStatsError && (err.metaCode === 10 || (err.metaCode !== undefined && err.metaCode >= 200 && err.metaCode < 300));
 
 async function graph<T>(path: string, accessToken: string): Promise<T> {
   const sep = path.includes("?") ? "&" : "?";
@@ -25,11 +34,11 @@ async function graph<T>(path: string, accessToken: string): Promise<T> {
   const body = await res.json().catch(() => ({}));
   const err = body?.error ?? {};
   console.error("[meta-stats]", res.status, err.code, err.message);
-  // 190 = invalid/expired token; 10 / 200-299 = missing permission.
-  if (err.code === 190 || err.code === 10 || (err.code >= 200 && err.code < 300)) {
-    throw new MetaStatsError("Meta rejected SocialHub's access. Reconnect Facebook & Instagram on the Accounts page.", "reconnect");
+  // 190 = invalid/expired token → reconnect. 10 / 200-299 = missing permission → callers decide.
+  if (err.code === 190) {
+    throw new MetaStatsError("Meta rejected SocialHub's access. Reconnect Facebook & Instagram on the Accounts page.", "reconnect", 190);
   }
-  throw new MetaStatsError(`Meta API error ${res.status}`, "api");
+  throw new MetaStatsError(err.message ?? `Meta API error ${res.status}`, "api", err.code);
 }
 
 /** Post IDs SocialHub published to this platform (for the "via SocialHub" tag). */
@@ -60,32 +69,54 @@ export async function getFacebookStats(userId: string): Promise<PlatformStats> {
   const t = await getToken("facebook", userId);
   if (!t) throw new MetaStatsError("Facebook is not connected", "not_connected");
 
-  const [page, posts, ours] = await Promise.all([
+  type FbPost = {
+    id: string;
+    message?: string;
+    created_time: string;
+    permalink_url?: string;
+    full_picture?: string;
+    shares?: { count?: number };
+    reactions?: { summary?: { total_count?: number } };
+    comments?: { summary?: { total_count?: number } };
+  };
+  const base = `id,message,created_time,permalink_url,full_picture,shares`;
+  const counts = `reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)`;
+
+  // Reading post details can need pages_read_user_content, which older connections lack.
+  // Try the full set, then progressively less, so the Page numbers always show.
+  async function loadPosts(): Promise<{ posts: FbPost[]; notice?: string }> {
+    const attempts: [string, string][] = [
+      ["published_posts", `${base},${counts}`],
+      ["posts", `${base},${counts}`],
+      ["posts", base],
+    ];
+    let lastErr: unknown;
+    for (const [edge, fields] of attempts) {
+      try {
+        const r = await graph<{ data?: FbPost[] }>(`${t!.pageId}/${edge}?limit=${RECENT_POSTS}&fields=${fields}`, t!.pageAccessToken);
+        return {
+          posts: r.data ?? [],
+          notice: fields === base ? "Reaction and comment counts need an extra Facebook permission." : undefined,
+        };
+      } catch (err) {
+        lastErr = err;
+        if (!isPermissionError(err)) throw err;
+      }
+    }
+    console.error("[meta-stats] facebook posts unavailable", lastErr instanceof Error ? lastErr.message : lastErr);
+    return { posts: [], notice: "Facebook post details need an extra permission (pages_read_user_content)." };
+  }
+
+  const [page, { posts, notice }, ours] = await Promise.all([
     graph<{ name: string; link?: string; followers_count?: number; fan_count?: number; picture?: { data?: { url?: string } } }>(
       `${t.pageId}?fields=name,link,followers_count,fan_count,picture{url}`,
       t.pageAccessToken
     ),
-    graph<{
-      data?: {
-        id: string;
-        message?: string;
-        created_time: string;
-        permalink_url?: string;
-        full_picture?: string;
-        shares?: { count?: number };
-        reactions?: { summary?: { total_count?: number } };
-        comments?: { summary?: { total_count?: number } };
-      }[];
-    }>(
-      `${t.pageId}/published_posts?limit=${RECENT_POSTS}` +
-        `&fields=id,message,created_time,permalink_url,full_picture,shares,` +
-        `reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)`,
-      t.pageAccessToken
-    ),
+    loadPosts(),
     ourPostIds(userId, "facebook"),
   ]);
 
-  const recent: StatPost[] = (posts.data ?? []).map((p) => ({
+  const recent: StatPost[] = posts.map((p) => ({
     id: p.id,
     text: p.message ?? "",
     thumbnail: p.full_picture,
@@ -112,6 +143,7 @@ export async function getFacebookStats(userId: string): Promise<PlatformStats> {
     recent,
     recentTotals: totals(recent),
     reactionLabel: "Reactions",
+    notice,
     fetchedAt: new Date().toISOString(),
   };
 }
