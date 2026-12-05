@@ -112,6 +112,10 @@ export async function listHistory(userId: string): Promise<HistoryEntry[]> {
 
 /** Link to the post on the platform, when one can be derived. */
 export function postLink(result: PostResult): string | undefined {
+  // Older Instagram results stored /p/<mediaId>/, which is not a working link.
+  if (result.platform === "instagram" && result.postUrl && result.postId && result.postUrl.includes(`/p/${result.postId}/`)) {
+    return undefined;
+  }
   if (result.postUrl) return result.postUrl;
   if (result.platform === "linkedin" && result.postId?.startsWith("urn:li:")) {
     return `https://www.linkedin.com/feed/update/${result.postId}/`;

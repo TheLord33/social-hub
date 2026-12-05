@@ -122,7 +122,15 @@ async function postToInstagram(content: string, mediaType: MediaType, mediaUrl: 
   }
 
   const { id: postId } = await publishRes.json();
-  return { platform: "instagram", success: true, postId, postUrl: `https://www.instagram.com/p/${postId}/` };
+  // The media ID is not the shortcode used in instagram.com/p/… links; ask for the real permalink.
+  let postUrl: string | undefined;
+  try {
+    const linkRes = await fetch(
+      `https://graph.facebook.com/v21.0/${postId}?fields=permalink&access_token=${encodeURIComponent(t.pageAccessToken)}`
+    );
+    if (linkRes.ok) postUrl = (await linkRes.json()).permalink;
+  } catch {}
+  return { platform: "instagram", success: true, postId, postUrl };
 }
 
 // ─── LinkedIn ─────────────────────────────────────────────────────────────────
