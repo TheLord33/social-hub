@@ -4,6 +4,7 @@ import { PostCard } from "@/components/post-card";
 import { PlatformIcon } from "@/components/platform-icon";
 import { AnalyticsChart } from "@/components/analytics-chart";
 import { WebsiteAnalytics } from "@/components/website-analytics";
+import { YouTubeStats } from "@/components/youtube-stats";
 import { formatNumber } from "@/lib/utils";
 import { Eye, Heart, MessageCircle, Share2, MousePointerClick } from "lucide-react";
 import { useState } from "react";
@@ -61,6 +62,8 @@ export default function Analytics() {
       </div>
 
       <WebsiteAnalytics />
+
+      <YouTubeStats />
 
       {/* Grand Total Row */}
       <div className="grid grid-cols-5 gap-4 mb-8">
