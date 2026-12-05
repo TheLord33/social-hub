@@ -27,5 +27,7 @@ export interface PlatformStats {
   recentTotals: { likes: number; comments: number; shares: number };
   /** What "likes" means on this platform, for labels. */
   reactionLabel: string;
+  /** Shown when some numbers could not be read (e.g. a missing permission). */
+  notice?: string;
   fetchedAt: string;
 }
