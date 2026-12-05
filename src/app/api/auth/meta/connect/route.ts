@@ -18,6 +18,7 @@ export async function GET() {
     "pages_show_list",
     "pages_manage_posts",
     "pages_read_engagement",
+    "pages_read_user_content", // per-post reactions/comments for the Analytics page
     "instagram_basic",
     "instagram_content_publish",
   ].join(",");
